@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+paho-mqtt
+river
+google-genai
+python-dotenv

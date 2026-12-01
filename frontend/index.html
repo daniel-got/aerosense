@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroSense Campus — Pemantauan Kualitas Udara</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans"', "system-ui", "sans-serif"],
+            mono: ['"IBM Plex Mono"', "ui-monospace", "monospace"],
+          },
+          colors: {
+            surface: {
+              deep: "#0f0f10",
+              base: "#141415",
+              card: "#19191b",
+              raised: "#232325",
+            },
+            ink: {
+              primary: "#ededed",
+              secondary: "#a1a1a6",
+              muted: "#85858b",
+            },
+            accent: "#2dd4bf",
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body {
+      background-color: #141415;
+      color: #ededed;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .hairline {
+      border-color: rgba(237, 237, 237, 0.08);
+    }
+
+    .hairline-strong {
+      border-color: rgba(237, 237, 237, 0.16);
+    }
+
+    .control-select {
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2385858b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      transition:
+        border-color 150ms var(--ease-out),
+        background-color 150ms var(--ease-out);
+    }
+
+    .control-select:hover {
+      border-color: rgba(237, 237, 237, 0.18);
+    }
+
+    .control-select:focus-visible {
+      outline: none;
+      border-color: rgba(45, 212, 191, 0.6);
+      box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.16);
+    }
+
+    .node-card {
+      transition:
+        border-color 150ms var(--ease-out),
+        background-color 150ms var(--ease-out);
+    }
+
+    .node-card-active {
+      border-color: rgba(237, 237, 237, 0.2);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    @keyframes live-dot {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.35;
+      }
+    }
+
+    .live-indicator {
+      animation: live-dot 2.4s ease-in-out infinite;
+    }
+
+    /* Dark graphite Leaflet overrides */
+    .leaflet-container {
+      background: #0f0f10;
+      font-family: "IBM Plex Sans", system-ui, sans-serif;
+    }
+
+    .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(92%)
+        saturate(70%);
+    }
+
+    .leaflet-popup-content-wrapper {
+      background: #232325;
+      color: #ededed;
+      border: 1px solid rgba(237, 237, 237, 0.12);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .leaflet-popup-tip {
+      background: #232325;
+    }
+
+    .leaflet-popup-close-button {
+      color: #85858b !important;
+    }
+
+    .leaflet-control-zoom a {
+      background: #19191b !important;
+      color: #ededed !important;
+      border-color: rgba(237, 237, 237, 0.08) !important;
+    }
+
+    .leaflet-control-zoom a:hover {
+      background: #232325 !important;
+    }
+
+    .leaflet-control-attribution {
+      background: rgba(15, 15, 16, 0.8) !important;
+      color: #85858b !important;
+      font-size: 11px !important;
+    }
+
+    .leaflet-control-attribution a {
+      color: #a1a1a6 !important;
+    }
+  </style>
+</head>
+
+<body class="bg-surface-base text-ink-primary min-h-screen font-sans text-sm">
+  <!-- Top Bar -->
+  <header class="bg-surface-deep border-b hairline">
+    <div class="max-w-[1440px] mx-auto px-6 py-3 min-h-[64px] flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-7 h-7 rounded-md bg-surface-raised border hairline flex items-center justify-center shrink-0"
+          aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ededed" stroke-width="1.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v4" />
+            <path d="M12 18v4" />
+            <path d="M4.93 4.93l2.83 2.83" />
+            <path d="M16.24 16.24l2.83 2.83" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-medium leading-none text-ink-primary">
+            AeroSense Campus
+          </h1>
+          <p class="text-xs text-ink-muted mt-1">
+            Pemantauan kualitas udara kampus · Acuan ISPU Permen LHK 14/2020
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2">
+          <label for="profileSelect" class="text-xs text-ink-muted flex items-center gap-1.5">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <span>Profil</span>
+          </label>
+          <select id="profileSelect"
+            class="control-select h-9 bg-surface-card border hairline rounded-lg pl-3 pr-8 text-xs text-ink-primary">
+            <option value="Mahasiswa Umum">Mahasiswa umum</option>
+            <option value="Sensitif Pernapasan / Asma">
+              Sensitif pernapasan / asma
+            </option>
+            <option value="Pengendara Motor">Pengendara motor</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label for="gpsSimSelect" class="text-xs text-ink-muted flex items-center gap-1.5">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+            <span>Lokasi</span>
+          </label>
+          <select id="gpsSimSelect"
+            class="control-select h-9 bg-surface-card border hairline rounded-lg pl-3 pr-8 text-xs text-ink-primary">
+            <option value="auto">GPS perangkat</option>
+            <option value="-5.370366,105.318464">Alat fisik</option>
+            <option value="-5.3582,105.3148">Gerbang utama</option>
+            <option value="-5.3605,105.3156">Parkiran gedung kuliah</option>
+            <option value="-5.3594,105.3125">Kantin &amp; GKU</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1440px] mx-auto px-6 py-6 space-y-6">
+    <!-- Contextual Recommendation Banner -->
+    <section id="aiBanner"
+      class="bg-surface-card border hairline rounded-xl p-5 flex flex-col md:flex-row md:items-start justify-between gap-6">
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <span class="text-xs text-ink-muted">Rekomendasi zona terdekat</span>
+          <span class="text-ink-muted" aria-hidden="true">·</span>
+          <span id="aiSource"
+            class="font-mono text-xs text-ink-secondary bg-surface-raised border hairline px-2 py-0.5 rounded-md">—</span>
+        </div>
+        <h2 id="nearestNodeName" class="text-lg font-medium text-ink-primary leading-snug">
+          Mencari stasiun terdekat
+        </h2>
+        <p id="aiText" class="text-sm text-ink-secondary mt-2 leading-relaxed max-w-3xl">
+          Menunggu pembacaan sensor aktif
+        </p>
+      </div>
+
+      <div
+        class="flex md:flex-col items-center md:items-end justify-between gap-2 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 hairline">
+        <div id="statusBadge"
+          class="inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-medium bg-surface-raised border hairline text-ink-secondary">
+          —
+        </div>
+        <div class="flex items-center gap-2 text-xs text-ink-muted font-mono tabular-nums">
+          <span class="live-indicator w-1.5 h-1.5 rounded-full bg-accent inline-block" aria-hidden="true"></span>
+          <span id="samplingInfo">Interval —</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Official 5-Category ISPU Scale -->
+    <section
+      class="bg-surface-card border hairline rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-4 text-xs">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <span class="text-ink-muted font-medium">Skala Proxy ISPU</span>
+        <span class="inline-flex items-center gap-2 text-ink-secondary">
+          <span class="w-2 h-2 rounded-full bg-[#4cc38a]"></span>
+          <span class="font-mono tabular-nums text-ink-muted">0–50</span>
+          <span>Baik</span>
+        </span>
+        <span class="inline-flex items-center gap-2 text-ink-secondary">
+          <span class="w-2 h-2 rounded-full bg-[#60a5fa]"></span>
+          <span class="font-mono tabular-nums text-ink-muted">51–100</span>
+          <span>Sedang</span>
+        </span>
+        <span class="inline-flex items-center gap-2 text-ink-secondary">
+          <span class="w-2 h-2 rounded-full bg-[#eab308]"></span>
+          <span class="font-mono tabular-nums text-ink-muted">101–200</span>
+          <span>Tidak sehat</span>
+        </span>
+        <span class="inline-flex items-center gap-2 text-ink-secondary">
+          <span class="w-2 h-2 rounded-full bg-[#e5484d]"></span>
+          <span class="font-mono tabular-nums text-ink-muted">201–300</span>
+          <span>Sangat tidak sehat</span>
+        </span>
+        <span class="inline-flex items-center gap-2 text-ink-secondary">
+          <span class="w-2 h-2 rounded-full bg-[#0f0f10] border border-[#e5484d]"></span>
+          <span class="font-mono tabular-nums text-ink-muted">&gt;300</span>
+          <span>Berbahaya</span>
+        </span>
+      </div>
+      <span class="text-xs text-ink-muted">Pendekatan sensor MQ-135 (non-AQMS)</span>
+    </section>
+
+    <!-- Sensor Node Status Cards -->
+    <section id="nodeCards" class="grid grid-cols-1 md:grid-cols-3 gap-4"></section>
+
+    <!-- Map & Telemetry Forecast Chart -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-5 bg-surface-card border hairline rounded-xl p-5 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <h3 class="text-sm font-medium text-ink-primary">
+            Peta zona pemantauan kampus
+          </h3>
+          <span class="text-xs text-ink-muted font-mono">Leaflet</span>
+        </div>
+        <div id="map" class="h-[320px] w-full rounded-lg border hairline overflow-hidden z-0"></div>
+      </div>
+
+      <div class="lg:col-span-7 bg-surface-card border hairline rounded-xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-sm font-medium text-ink-primary">
+              Tren aktual vs prediksi +30 menit
+            </h3>
+            <p class="text-xs text-ink-muted mt-0.5">
+              Proxy ISPU · River streaming regression
+            </p>
+          </div>
+          <div class="flex items-center gap-4 text-xs">
+            <span class="inline-flex items-center gap-1.5 text-ink-secondary">
+              <span class="w-3 h-0.5 bg-accent inline-block"></span>
+              Aktual
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-ink-secondary">
+              <span class="w-3 h-0 border-t border-dashed border-[#d4a359] inline-block"></span>
+              Prediksi +30 mnt
+            </span>
+            <span id="chartNodeLabel"
+              class="font-mono text-xs text-ink-primary bg-surface-raised border hairline px-2 py-0.5 rounded-md">node1</span>
+          </div>
+        </div>
+        <div class="relative h-[320px] w-full">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Anomaly Validation Log -->
+    <section class="bg-surface-card border hairline rounded-xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2">
+          <h3 class="text-sm font-medium text-ink-primary">
+            Log validasi data
+          </h3>
+          <span class="text-xs text-ink-muted">· Anomali diblokir</span>
+        </div>
+        <span class="text-xs text-ink-muted font-mono">River Half-Space Trees</span>
+      </div>
+      <ul id="anomalyList" class="divide-y divide-white/[0.06] text-xs text-ink-secondary">
+        <li class="py-2 text-ink-muted">Belum ada anomali terdeteksi</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    // Koordinat asli untuk testing kampus:
+    // let userCoords = { lat: -5.3582, lon: 105.3148 };
+    let userCoords = { lat: -5.370366, lon: 105.318464 };
+    let activeNodeId = "node1";
+    let isRefreshing = false;
+    let lastRecKey = "";
+    const markers = {};
+
+    // Pusat peta asli untuk testing kampus:
+    // const map = L.map("map").setView([-5.3592, 105.3145], 16);
+    const map = L.map("map", { zoomControl: true }).setView(
+      [-5.370366, 105.318464],
+      16,
+    );
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap",
+      maxZoom: 19,
+    }).addTo(map);
+
+    const ctx = document.getElementById("trendChart").getContext("2d");
+    const actualGradient = ctx.createLinearGradient(0, 0, 0, 320);
+    actualGradient.addColorStop(0, "rgba(45, 212, 191, 0.14)");
+    actualGradient.addColorStop(1, "rgba(45, 212, 191, 0)");
+
+    const trendChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Aktual (Proxy ISPU)",
+            data: [],
+            borderColor: "#2dd4bf",
+            backgroundColor: actualGradient,
+            fill: true,
+            borderWidth: 2,
+            pointRadius: 2,
+            pointHoverRadius: 4,
+            pointBackgroundColor: "#2dd4bf",
+            tension: 0.25,
+          },
+          {
+            label: "Prediksi +30 mnt",
+            data: [],
+            borderColor: "#d4a359",
+            borderDash: [4, 4],
+            borderWidth: 1.5,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            pointBackgroundColor: "#d4a359",
+            tension: 0.25,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {
+          mode: "index",
+          intersect: false,
+        },
+        plugins: {
+          legend: {
+            display: false,
+          },
+          tooltip: {
+            backgroundColor: "#232325",
+            titleColor: "#ededed",
+            bodyColor: "#a1a1a6",
+            borderColor: "rgba(237, 237, 237, 0.12)",
+            borderWidth: 1,
+            padding: 10,
+            cornerRadius: 8,
+            titleFont: { family: "IBM Plex Mono", size: 12, weight: "500" },
+            bodyFont: { family: "IBM Plex Mono", size: 12 },
+          },
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            border: { display: false },
+            grid: { color: "rgba(237, 237, 237, 0.06)" },
+            ticks: {
+              color: "#85858b",
+              font: { family: "IBM Plex Mono", size: 11 },
+              padding: 8,
+            },
+          },
+          x: {
+            border: { display: false },
+            grid: { display: false },
+            ticks: {
+              color: "#85858b",
+              font: { family: "IBM Plex Mono", size: 11 },
+              maxTicksLimit: 8,
+              padding: 8,
+            },
+          },
+        },
+      },
+    });
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLon = ((lon2 - lon1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function updateUserLocation() {
+      const sim = document.getElementById("gpsSimSelect").value;
+      if (sim !== "auto") {
+        const [lat, lon] = sim.split(",").map(Number);
+        userCoords = { lat, lon };
+        return;
+      }
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            userCoords = {
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+            };
+          },
+          () => { },
+        );
+      }
+    }
+
+    // Pemetaan warna resmi 5 kategori ISPU (Permen LHK No. 14/2020)
+    function statusStyle(status) {
+      switch (status) {
+        case "BERBAHAYA":
+          return {
+            badge:
+              "bg-[#0f0f10] text-[#f87171] border border-[#e5484d]/50",
+            dot: "#e5484d",
+            hex: "#dc2626",
+            label: "Berbahaya",
+          };
+        case "SANGAT TIDAK SEHAT":
+          return {
+            badge:
+              "bg-[#e5484d]/15 text-[#f87171] border border-[#e5484d]/30",
+            dot: "#e5484d",
+            hex: "#e5484d",
+            label: "Sangat tidak sehat",
+          };
+        case "TIDAK SEHAT":
+          return {
+            badge:
+              "bg-[#eab308]/15 text-[#facc15] border border-[#eab308]/30",
+            dot: "#eab308",
+            hex: "#eab308",
+            label: "Tidak sehat",
+          };
+        case "SEDANG":
+          return {
+            badge:
+              "bg-[#60a5fa]/15 text-[#93c5fd] border border-[#60a5fa]/30",
+            dot: "#60a5fa",
+            hex: "#60a5fa",
+            label: "Sedang",
+          };
+        default: // BAIK
+          return {
+            badge:
+              "bg-[#4cc38a]/15 text-[#4cc38a] border border-[#4cc38a]/30",
+            dot: "#4cc38a",
+            hex: "#4cc38a",
+            label: "Baik",
+          };
+      }
+    }
+
+    async function refreshDashboard() {
+      if (isRefreshing) return;
+      isRefreshing = true;
+
+      try {
+        updateUserLocation();
+        const res = await fetch("/api/status");
+        const data = await res.json();
+
+        const anomEl = document.getElementById("anomalyList");
+        if (data.anomalies.length > 0) {
+          anomEl.innerHTML = data.anomalies
+            .map(
+              (a) =>
+                `<li class="py-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <span class="font-mono tabular-nums text-ink-muted shrink-0">${a.time}</span>
+                    <span class="font-mono text-ink-primary font-medium shrink-0">${a.node_id}</span>
+                    <span class="font-mono tabular-nums text-[#d4a359] shrink-0">raw ${a.raw_ispu}</span>
+                    <span class="text-ink-secondary">${a.reason}</span>
+                  </li>`,
+            )
+            .join("");
+        }
+
+        if (!data.nodes.length) return;
+
+        let nearest = data.nodes[0];
+        let minDist = Infinity;
+        data.nodes.forEach((n) => {
+          const d = haversineKm(userCoords.lat, userCoords.lon, n.lat, n.lon);
+          n.distanceM = Math.round(d * 1000);
+          if (d < minDist) {
+            minDist = d;
+            nearest = n;
+          }
+        });
+
+        activeNodeId = nearest.node_id;
+        document.getElementById("nearestNodeName").textContent =
+          `${nearest.name} · ~${nearest.distanceM} m dari Anda`;
+
+        const nearestStyle = statusStyle(nearest.status);
+        const badge = document.getElementById("statusBadge");
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full" style="background:${nearestStyle.dot}"></span><span>${nearestStyle.label}</span>`;
+        badge.className = `inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-medium ${nearestStyle.badge}`;
+
+        document.getElementById("samplingInfo").textContent =
+          `Interval ${nearest.sampling_interval} dtk`;
+
+        document.getElementById("nodeCards").innerHTML = data.nodes
+          .map((n) => {
+            const st = statusStyle(n.status);
+            const isActive = n.node_id === activeNodeId;
+            return `
+                <article class="node-card bg-surface-card border ${isActive ? "node-card-active" : "hairline"} rounded-xl p-5 flex flex-col justify-between gap-5">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 text-xs text-ink-muted font-mono tabular-nums">
+                        ${isActive ? '<span class="live-indicator w-1.5 h-1.5 rounded-full bg-accent shrink-0"></span>' : ""}
+                        <span class="truncate">${n.type}</span>
+                        <span>·</span>
+                        <span>${n.updated_at}</span>
+                      </div>
+                      <h4 class="text-sm font-medium text-ink-primary mt-1 truncate">${n.name}</h4>
+                    </div>
+                    <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium shrink-0 ${st.badge}">
+                      <span class="w-1.5 h-1.5 rounded-full" style="background:${st.dot}"></span>
+                      ${st.label}
+                    </span>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-3 pt-4 border-t hairline">
+                    <div>
+                      <p class="text-xs text-ink-muted">ISPU kini</p>
+                      <p class="font-mono tabular-nums text-[28px] leading-none font-medium text-ink-primary mt-2">${n.ispu_index}</p>
+                    </div>
+                    <div>
+                      <p class="text-xs text-ink-muted">Prediksi +30m</p>
+                      <p class="font-mono tabular-nums text-[28px] leading-none font-medium text-ink-secondary mt-2">${n.prediksi_30m}</p>
+                    </div>
+                    <div class="text-right">
+                      <p class="text-xs text-ink-muted">Suhu · Lembap</p>
+                      <p class="font-mono tabular-nums text-sm font-medium text-ink-primary mt-2">${n.temperature}°C</p>
+                      <p class="font-mono tabular-nums text-xs text-ink-muted mt-1">${n.humidity}%</p>
+                    </div>
+                  </div>
+                </article>
+              `;
+          })
+          .join("");
+
+        data.nodes.forEach((n) => {
+          const st = statusStyle(n.status);
+          if (!markers[n.node_id]) {
+            markers[n.node_id] = L.circleMarker([n.lat, n.lon], {
+              radius: 10,
+              color: st.hex,
+              weight: 2,
+              fillColor: st.hex,
+              fillOpacity: 0.35,
+            }).addTo(map);
+          } else {
+            markers[n.node_id].setStyle({
+              color: st.hex,
+              fillColor: st.hex,
+            });
+          }
+          markers[n.node_id].bindPopup(
+            `<div class="text-xs leading-relaxed">
+                <div class="font-medium text-ink-primary">${n.name}</div>
+                <div class="font-mono tabular-nums text-ink-secondary mt-1">ISPU ${n.ispu_index} · Pred +30m ${n.prediksi_30m}</div>
+                <div class="text-ink-muted mt-0.5">${st.label}</div>
+              </div>`,
+          );
+        });
+
+        document.getElementById("chartNodeLabel").textContent = activeNodeId;
+        const hist = await (
+          await fetch(`/api/history/${activeNodeId}`)
+        ).json();
+        trendChart.data.labels = hist.map((h) => h.timestamp);
+        trendChart.data.datasets[0].data = hist.map((h) => h.ispu_index);
+        trendChart.data.datasets[1].data = hist.map((h) => h.prediksi_30m);
+        trendChart.update("none");
+
+        const profilVal = document.getElementById("profileSelect").value;
+        const recKey = `${activeNodeId}:${nearest.status}:${profilVal}`;
+        if (recKey !== lastRecKey) {
+          lastRecKey = recKey;
+          const rec = await (
+            await fetch(
+              `/api/recommendation?node_id=${activeNodeId}&profil=${encodeURIComponent(profilVal)}`,
+            )
+          ).json();
+          document.getElementById("aiText").textContent = rec.text;
+          document.getElementById("aiSource").textContent = rec.source;
+        }
+      } catch (err) {
+        console.warn("Gagal memperbarui dashboard:", err);
+      } finally {
+        isRefreshing = false;
+      }
+    }
+
+    document
+      .getElementById("profileSelect")
+      .addEventListener("change", () => {
+        lastRecKey = "";
+        refreshDashboard();
+      });
+    document.getElementById("gpsSimSelect").addEventListener("change", () => {
+      lastRecKey = "";
+      refreshDashboard();
+    });
+
+    refreshDashboard();
+    setInterval(refreshDashboard, 3000);
+  </script>
+</body>
+
+</html>

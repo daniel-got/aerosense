@@ -1,0 +1,37 @@
+# Environment & Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets.h
+
+# Python (Backend)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# PlatformIO & C/C++ (Firmware)
+.pio/
+.cache/
+.clangd
+compile_commands.json
+
+# Logs
+*.log
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
