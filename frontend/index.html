@@ -214,7 +214,7 @@
           <select id="gpsSimSelect"
             class="control-select h-9 bg-surface-card border hairline rounded-lg pl-3 pr-8 text-xs text-ink-primary">
             <option value="auto">GPS perangkat</option>
-            <option value="-5.370366,105.318464">Alat fisik</option>
+            <option value="-5.360289,105.314175">Alat fisik</option>
             <option value="-5.3582,105.3148">Gerbang utama</option>
             <option value="-5.3605,105.3156">Parkiran gedung kuliah</option>
             <option value="-5.3594,105.3125">Kantin &amp; GKU</option>
@@ -354,7 +354,7 @@
   <script>
     // Koordinat asli untuk testing kampus:
     // let userCoords = { lat: -5.3582, lon: 105.3148 };
-    let userCoords = { lat: -5.370366, lon: 105.318464 };
+    let userCoords = { lat: -5.360289, lon: 105.314175 };
     let activeNodeId = "node1";
     let isRefreshing = false;
     let lastRecKey = "";
@@ -363,7 +363,7 @@
     // Pusat peta asli untuk testing kampus:
     // const map = L.map("map").setView([-5.3592, 105.3145], 16);
     const map = L.map("map", { zoomControl: true }).setView(
-      [-5.370366, 105.318464],
+      [-5.360289, 105.314175],
       16,
     );
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {

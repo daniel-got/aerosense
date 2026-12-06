@@ -17,10 +17,13 @@ load_dotenv()
 
 MQTT_BROKER = os.getenv("MQTT_BROKER", "127.0.0.1").strip()
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_USERNAME = os.getenv("MQTT_USERNAME", "").strip()
+MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "").strip()
+MQTT_USE_TLS = os.getenv("MQTT_USE_TLS", "false").strip().lower() == "true"
 TOPIC_PREFIX = os.getenv("MQTT_TOPIC_PREFIX", "aerosense_kampus_01").strip()
 TOPIC_TEL = f"{TOPIC_PREFIX}/telemetry"
 
-DB_PATH = Path(__file__).parent / "aerosense.db"
+DB_PATH = Path(os.getenv("DB_PATH", str(Path(__file__).parent / "aerosense.db")))
 FRONTEND = Path(__file__).parent.parent / "frontend" / "index.html"
 
 CAMPUS_NODES = {
@@ -33,8 +36,8 @@ CAMPUS_NODES = {
     # },
     "node1": {
         "name": "Alat fisik",
-        "lat": -5.360991,
-        "lon": 105.304956,
+        "lat": -5.360289,
+        "lon": 105.314175,
         "type": "Hardware",
     },
     "node2": {
@@ -155,6 +158,10 @@ mqtt_client.on_message = on_message
 async def lifespan(app: FastAPI):
     init_db()
     try:
+        if MQTT_USERNAME:
+            mqtt_client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD)
+        if MQTT_USE_TLS:
+            mqtt_client.tls_set()
         mqtt_client.connect(MQTT_BROKER, MQTT_PORT, 60)
         mqtt_client.loop_start()
     except Exception as e:

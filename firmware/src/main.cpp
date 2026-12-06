@@ -7,7 +7,7 @@
 // ================= KONFIGURASI JARINGAN & TOPIK =================
 const char *WIFI_SSID = "OS.BDL";
 const char *WIFI_PASS = "sweet.OSC.bdl";
-const char *MQTT_BROKER = "192.168.1.29"; // Ganti dengan IP lokal laptop
+const char *MQTT_BROKER = "broker.emqx.io"; // Ganti dengan IP lokal laptop
 const int MQTT_PORT = 1883;
 const char *NODE_ID = "node1";
 
