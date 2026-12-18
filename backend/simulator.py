@@ -42,25 +42,34 @@ if len(sys.argv) > 1 and sys.argv[1] == "--anomaly":
     sys.exit(0)
 
 print(f"[SIMULATOR] Aktif pada topik '{TOPIC}'. Tekan Ctrl+C untuk berhenti.")
-ispu_node2 = 115.0  # Area Parkiran: fluktuasi SEDANG -> SANGAT TIDAK SEHAT
-ispu_node3 = 42.0  # Area Kantin: fluktuasi BAIK -> SEDANG
+nodes_state = {
+    # Area Parkiran: fluktuasi SEDANG -> SANGAT TIDAK SEHAT
+    "node2": {"ispu": 115.0, "temp": 30.8, "hum": 63.0, "ispu_range": (65.0, 260.0), "ispu_step": (-10, 14)},
+    # Area Kantin: fluktuasi BAIK -> SEDANG
+    "node3": {"ispu": 42.0, "temp": 29.4, "hum": 67.5, "ispu_range": (20.0, 85.0), "ispu_step": (-4, 5)},
+}
 
 try:
     while True:
-        ispu_node2 = max(65.0, min(260.0, ispu_node2 + random.uniform(-10, 14)))
-        ispu_node3 = max(20.0, min(85.0, ispu_node3 + random.uniform(-4, 5)))
+        for nid, st in nodes_state.items():
+            lo, hi = st["ispu_range"]
+            step_lo, step_hi = st["ispu_step"]
+            st["ispu"] = max(lo, min(hi, st["ispu"] + random.uniform(step_lo, step_hi)))
+            st["temp"] = max(28.0, min(33.0, st["temp"] + random.uniform(-0.3, 0.3)))
+            st["hum"] = max(55.0, min(75.0, st["hum"] + random.uniform(-1.0, 1.0)))
 
-        for nid, val in [("node2", ispu_node2), ("node3", ispu_node3)]:
             payload = {
                 "node_id": nid,
-                "ispu_index": round(val, 1),
-                "temperature": round(random.uniform(28.5, 32.0), 1),
-                "humidity": round(random.uniform(58.0, 72.0), 1),
+                "ispu_index": round(st["ispu"], 1),
+                "temperature": round(st["temp"], 1),
+                "humidity": round(st["hum"], 1),
                 "uptime_sec": int(time.time()),
                 "buffered": False,
             }
             client.publish(TOPIC, json.dumps(payload))
-            print(f"[SIM] {nid} -> Proxy ISPU: {payload['ispu_index']}")
+            print(
+                f"[SIM] {nid} -> Proxy ISPU: {payload['ispu_index']} | T: {payload['temperature']}C | H: {payload['humidity']}%"
+            )
 
         time.sleep(5)
 except KeyboardInterrupt:

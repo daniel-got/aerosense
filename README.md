@@ -99,3 +99,31 @@ Buka browser dan akses:
 ```text
 http://localhost:8000
 ```
+
+## Skenario Demonstrasi
+
+Berikut alur demonstrasi utama yang dapat dijalankan untuk menguji seluruh komponen sistem secara end-to-end:
+
+1. **Pemantauan Real-Time & Rekomendasi Kontekstual**
+   - Jalankan broker MQTT, backend, simulator (`python simulator.py`), dan/atau ESP32 fisik, lalu buka dashboard.
+   - Ubah dropdown **Lokasi** (misalnya dari *Area Kantin & GKU* ke *Parkiran Gedung Kuliah* atau *Alat fisik*) dan **Profil** (*Mahasiswa Umum*, *Sensitif Pernapasan / Asma*, *Pengendara Motor*).
+   - **Hasil yang diharapkan:** Dashboard otomatis memilih stasiun terdekat, menampilkan grafik telemetri serta prediksi 30 menit ke depan, dan memperbarui saran tindakan dari Gemini AI (atau *Offline Fallback* jika tanpa API key) sesuai profil pengguna.
+
+2. **Deteksi Lonjakan Polusi, Adaptive Sampling, & Aktuator LED**
+   - Pada node fisik (`node1`), lakukan kalibrasi udara bersih dengan mengetik `CAL` di Serial Monitor, lalu paparkan gas (misalnya gas korek api) ke sensor MQ-135.
+   - **Hasil yang diharapkan:** Nilai Proxy ISPU naik ke kategori `TIDAK SEHAT` / `SANGAT TIDAK SEHAT`, backend mengirim pesan MQTT ke `aerosense_kampus_01/config/node1` untuk mempercepat interval sampling dari **30 detik menjadi 5 detik**, dan LED pada ESP32 berpindah dari **Hijau ke Merah**. Saat udara kembali bersih, status, LED, dan interval kembali normal.
+
+3. **Ketahanan Gangguan Jaringan (*Store-and-Forward*)**
+   - Ketik `OFF` di Serial Monitor ESP32 untuk mensimulasikan koneksi Wi-Fi/MQTT terputus, tunggu beberapa siklus pembacaan, lalu ketik `ON`.
+   - **Hasil yang diharapkan:** Selama luring, paket disimpan di *ring buffer* lokal ESP32 (`[BUFFER]`). Saat daring kembali, seluruh data tertunda otomatis dikirim ulang (`[FLUSH]`) dengan penanda `buffered: true` sehingga tidak ada data yang hilang.
+
+4. **Deteksi & Pemblokiran Anomali Sensor**
+   - **Lapis 1 (Sanity Check Fisik):** Ketik `ERR` di Serial Monitor ESP32 untuk menginjeksi nilai di luar batas fisik (`ispu_index = 1500`, `temperature = -999`).
+   - **Lapis 2 (River HalfSpaceTrees):** Jalankan `python simulator.py --anomaly` untuk menginjeksi lonjakan ekstrem (`ispu_index = 950`).
+   - **Hasil yang diharapkan:** Kedua paket anomali ditolak sebelum masuk ke database/grafik dan langsung tercatat pada panel **Log Anomali** di dashboard.
+
+## Keterbatasan Sistem & Simulasi
+
+- **Pendekatan Sensor Fisik (Non-AQMS):** Node fisik (`node1`) menggunakan sensor gas semikonduktor **MQ-135** yang menghasilkan nilai **Proxy ISPU** berbasis perubahan ADC relatif terhadap *baseline* udara bersih (bukan alat ukur standar AQMS yang mengukur parameter PM2.5, PM10, SO₂, CO, O₃, NO₂, dan HC secara terpisah sesuai Permen LHK No. 14 Tahun 2020). Pembacaan juga memerlukan *pre-heating* awal dan kalibrasi (`CAL`) agar stabil.
+- **Model Simulasi Node Virtual (`node2`, `node3`):** Simulator menggunakan *random walk* bertahap dalam rentang nilai yang realistis untuk area kampus (suhu tropis, kelembapan, dan fluktuasi Proxy ISPU berbeda antara area parkiran dan kantin). Namun, simulasi ini belum memodelkan pola harian (*diurnal* jam sibuk kuliah vs malam hari), pengaruh arah/kecepatan angin, maupun korelasi spasial antar-node secara fisik.
+- **Prediksi Tren Jangka Pendek:** Model *Linear Regression* streaming pada River hanya memproyeksikan tren berdasarkan perubahan (*delta*) jangka pendek dan suhu, sehingga akurasinya terbatas pada perubahan lokal sesaat dan bukan peramalan meteorologi jangka panjang.

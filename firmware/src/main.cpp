@@ -5,9 +5,9 @@
 #include <WiFi.h>
 
 // ================= KONFIGURASI JARINGAN & TOPIK =================
-const char *WIFI_SSID = "OS.BDL";
-const char *WIFI_PASS = "sweet.OSC.bdl";
-const char *MQTT_BROKER = "broker.emqx.io"; // Ganti dengan IP lokal laptop
+const char *WIFI_SSID = "Nielm";
+const char *WIFI_PASS = "danieldaniel";
+const char *MQTT_BROKER = "broker.hivemq.com"; // Ganti dengan IP lokal laptop
 const int MQTT_PORT = 1883;
 const char *NODE_ID = "node1";
 
@@ -19,7 +19,7 @@ const char *TOPIC_CONFIG = "aerosense_kampus_01/config/node1";
 // Setelah pre-heating 5-10 menit di udara bersih, ketik "CAL" di Serial Monitor
 // untuk mengunci nilai BASELINE_ADC agar udara bersih dipetakan ke Proxy ISPU
 // 25 (BAIK).
-float BASELINE_ADC = 220.0;
+float BASELINE_ADC = 660.0;
 
 // ================= KONFIGURASI PIN =================
 #define PIN_MQ135 34
@@ -159,9 +159,26 @@ void maintainConnections() {
     espClient.stop();
     delay(100);
 
+    // Paksa DNS publik agar resolve domain lancar di Hotspot iPhone
+    // (172.20.10.x)
+    if (WiFi.dnsIP() == IPAddress(0, 0, 0, 0) ||
+        WiFi.dnsIP() == WiFi.gatewayIP()) {
+      WiFi.config(WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(),
+                  IPAddress(8, 8, 8, 8), IPAddress(1, 1, 1, 1));
+    }
+
+    IPAddress brokerIP;
+    if (!WiFi.hostByName(MQTT_BROKER, brokerIP)) {
+      Serial.printf("[DNS] Gagal resolve %s (DNS: %s)\n", MQTT_BROKER,
+                    WiFi.dnsIP().toString().c_str());
+      return;
+    }
+
     String clientId =
         "AeroSense_ESP32_" + String((uint32_t)ESP.getEfuseMac(), HEX);
-    Serial.printf("[MQTT] Menyambung ke %s:%d... ", MQTT_BROKER, MQTT_PORT);
+    Serial.printf("[MQTT] Menyambung ke %s (%s):%d... ", MQTT_BROKER,
+                  brokerIP.toString().c_str(), MQTT_PORT);
+    mqtt.setServer(brokerIP, MQTT_PORT);
     if (mqtt.connect(clientId.c_str())) {
       Serial.println("BERHASIL!");
       mqtt.subscribe(TOPIC_CONFIG);
