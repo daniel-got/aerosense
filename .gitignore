@@ -6,6 +6,7 @@
 *.key
 *.crt
 secrets.h
+vapid_keys.json
 
 # Python (Backend)
 .venv/

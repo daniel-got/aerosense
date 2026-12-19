@@ -9,9 +9,11 @@ import paho.mqtt.client as mqtt
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from ai_engine import AeroSenseAI
+from notifier import AeroSenseNotifier
 
 load_dotenv()
 
@@ -24,7 +26,8 @@ TOPIC_PREFIX = os.getenv("MQTT_TOPIC_PREFIX", "aerosense_kampus_01").strip()
 TOPIC_TEL = f"{TOPIC_PREFIX}/telemetry"
 
 DB_PATH = Path(os.getenv("DB_PATH", str(Path(__file__).parent / "aerosense.db")))
-FRONTEND = Path(__file__).parent.parent / "frontend" / "index.html"
+FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
+FRONTEND = FRONTEND_DIR / "index.html"
 
 CAMPUS_NODES = {
     # Lokasi asli untuk testing kampus:
@@ -55,6 +58,7 @@ CAMPUS_NODES = {
 }
 
 ai_engine = AeroSenseAI()
+notifier = AeroSenseNotifier(DB_PATH)
 latest_status: dict[str, dict] = {}
 anomaly_logs: list[dict] = []
 
@@ -148,6 +152,7 @@ def on_message(client, userdata, msg):
         {"sampling_interval": hasil["sampling_interval"], "status": hasil["status"]}
     )
     client.publish(f"{TOPIC_PREFIX}/config/{node_id}", config_msg)
+    notifier.check_and_notify(node_id, node_meta["name"], hasil)
 
 
 mqtt_client.on_connect = on_connect
@@ -182,6 +187,63 @@ app.add_middleware(
 @app.get("/")
 def serve_dashboard():
     return FileResponse(FRONTEND)
+
+
+@app.get("/sw.js")
+def serve_service_worker():
+    return FileResponse(
+        FRONTEND_DIR / "sw.js", media_type="application/javascript"
+    )
+
+
+@app.get("/manifest.json")
+def serve_manifest():
+    return FileResponse(
+        FRONTEND_DIR / "manifest.json", media_type="application/manifest+json"
+    )
+
+
+class PushKeys(BaseModel):
+    p256dh: str
+    auth: str
+
+
+class PushSubscribeRequest(BaseModel):
+    endpoint: str
+    keys: PushKeys
+    node_id: str = ""
+    profil: str = "Mahasiswa Umum"
+
+
+class PushUnsubscribeRequest(BaseModel):
+    endpoint: str
+
+
+@app.get("/api/push/public-key")
+def get_push_public_key():
+    return {
+        "publicKey": notifier.public_key,
+        "telegramEnabled": notifier.telegram_enabled,
+    }
+
+
+@app.post("/api/push/subscribe")
+def subscribe_push(req: PushSubscribeRequest):
+    notifier.save_subscription(
+        req.endpoint, req.keys.p256dh, req.keys.auth, req.node_id, req.profil
+    )
+    return {"ok": True}
+
+
+@app.post("/api/push/unsubscribe")
+def unsubscribe_push(req: PushUnsubscribeRequest):
+    notifier.remove_subscription(req.endpoint)
+    return {"ok": True}
+
+
+@app.post("/api/push/test")
+def test_push():
+    return notifier.send_test()
 
 
 @app.get("/api/status")

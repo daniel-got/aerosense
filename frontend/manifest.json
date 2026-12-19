@@ -1,0 +1,9 @@
+{
+  "name": "AeroSense Campus",
+  "short_name": "AeroSense",
+  "description": "Pemantauan & peringatan dini kualitas udara kampus berbasis IoT dan Streaming AI.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141415",
+  "theme_color": "#141415"
+}

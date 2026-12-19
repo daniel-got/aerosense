@@ -50,6 +50,15 @@ MQTT_BROKER=127.0.0.1
 MQTT_PORT=1883
 MQTT_TOPIC_PREFIX=aerosense_kampus_01
 GEMINI_API_KEY=your_gemini_api_key_here
+
+# Opsional: Notifikasi Telegram Bot (tetap masuk walau web ditutup)
+TELEGRAM_BOT_TOKEN=your_telegram_bot_token
+TELEGRAM_CHAT_ID=your_telegram_chat_id
+
+# Opsional: VAPID key permanen untuk Web Push (otomatis dibuat jika dikosongkan)
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:aerosense@kampus.local
 ```
 
 ### 2. Jalankan MQTT Broker
